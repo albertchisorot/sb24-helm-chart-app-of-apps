@@ -1,0 +1,72 @@
+{{- define "argoApp.Name" }}
+  {{- printf "%s-%s" .item.name .root.Values.env | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- define "argoApp.Project" }}
+  {{- printf "%s-%s-%s" .root.Values.name .root.Values.env .root.Values.region | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- range .Values.apps }}
+---
+{{- $scope := dict "item" . "root" $ -}}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ include "argoApp.Name" $scope }}
+  namespace: {{ $.Values.source.namespace }}
+  labels:
+    app: {{ .name }}
+    env: {{ $.Values.env }}
+    region: {{ $.Values.region }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  {{- $autoImageUpdate := default .autoImageUpdate dict -}}
+  {{- if $autoImageUpdate.enabled }}
+  annotations:
+    argocd-image-updater.argoproj.io/image-list: {{ printf "appImg=%s/%s:%s" $autoImageUpdate.image.registry $autoImageUpdate.image.name $autoImageUpdate.image.tag }}
+    argocd-image-updater.argoproj.io/write-back-method: argocd
+    argocd-image-updater.argoproj.io/appImg.update-strategy: digest
+    argocd-image-updater.argoproj.io/appImg.helm.image-name: app.image.name
+    argocd-image-updater.argoproj.io/appImg.helm.image-tag: app.image.tag
+  {{- end }}   
+spec:
+  # Sync policy
+  syncPolicy:
+    {{- if .autosync }}
+    automated:
+      prune: true
+      selfHeal: true
+    {{- end }}
+    retry:
+      limit: 3
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+  project:  {{ include "argoApp.Project" $scope }}
+  sources:
+  - chart: {{ .chart.name }}
+    targetRevision: {{ .chart.version }}
+    repoURL: {{ .chart.repository }}
+    helm:
+      valueFiles:
+      {{- range $index,$_ := .valueFiles }}
+      - {{ printf "$values%d/%s" $index .path | clean }}
+      {{- end -}}
+      {{- /* append global extra value files (applies to every app) */}}
+      {{- range $gi, $gvf := $.Values.globalExtraValueFiles }}
+      - {{ printf "$valuesGlobal%d/%s" $gi $gvf.path }}
+      {{- end }}
+  {{- range $index,$_ := .valueFiles }}
+  - repoURL: {{ .repository }}
+    targetRevision: {{ default "master" .targetRevision }}
+    ref: values{{ $index }}
+  {{ end -}}
+  {{- /* extra sources for the global extras above */}}
+  {{- range $gi, $gvf := $.Values.globalExtraValueFiles }}
+  - repoURL: {{ $gvf.repository }}
+    targetRevision: {{ default "master" $gvf.targetRevision }}
+    ref: {{ printf "valuesGlobal%d" $gi }}
+  {{- end }}
+  destination:
+    server: {{ .destination.server }}
+    namespace: {{ .destination.namespace }}
+{{- end }}

@@ -1,0 +1,9 @@
+apiVersion: v2
+description: SB24 Apps of Apps
+keywords:
+  - argo apps
+maintainers:
+  - email: manuel.ernesto@standardbank.co.ao
+    name: Manuel Ernesto
+name: app-of-apps
+version: 0.0.17

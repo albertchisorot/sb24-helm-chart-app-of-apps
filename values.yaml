@@ -1,0 +1,29 @@
+region: "sb24"
+env: "dev"
+name: "platform"
+destinations:
+  - server: https://kubernetes.default.svc
+    namespace: "*"
+source:
+  repositories:
+  - https://tools.standardbank.co.za/bitbucket/projects/AOMB/repos/sb24-bb-app-of-apps-values
+apps:
+  - name: external-secrets
+    chart:
+      name: kubernetes-external-secrets
+      version: 8.5.5
+      repository: https://external-secrets.github.io/kubernetes-external-secrets/
+    valueFiles:
+      - repository: https://tools.standardbank.co.za/bitbucket/projects/AOMB/repos/sb24-bb-platform-cicd-values
+        path: /apps/external-secrets/external-secrets-values.yaml
+    destination:
+      server: "https://kubernetes.default.svc"
+      namespace: default
+    autosync: true
+    autoImageUpdate:
+      enabled: true
+      image:
+        name: image_name
+        registry: image_registry
+        tag: image_tag
+globalExtraValueFiles: []

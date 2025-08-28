@@ -1,0 +1,43 @@
+version: 0.1
+
+env:
+  shell: bash
+  variables: 
+    registry: image-registry.standardbank.co.ao
+    repository: helm/app-of-apps
+    
+
+phases:
+  install: 
+    commands: 
+      - curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+      - chmod 700 get_helm.sh
+      - ./get_helm.sh
+      - jq --version
+  pre_build:
+    commands:
+      - echo Logging in to Registry...
+      - helm registry login $registry -u --username -p --password
+      - echo Compare current helm chart build version and existing helm versions
+      - export chart_path=$(pwd)
+      - echo $chart_path
+      - version=$(grep "version:" $chart_path/Chart.yaml)
+      - echo $version
+      - IFS=":" read -r key value <<< "$version"
+      - value="${value#"${value%%[![:space:]]*}"}"
+      - value="${value%"${value##*[![:space:]]}"}"
+      - echo $value
+      - chmod +x ./compare_tags.sh
+      - ./compare_tags.sh $registry $repository $value
+  build:
+    commands:
+      - echo Packaging the Helm chart...
+      - mkdir /chart-destination
+      - helm package $chart_path --destination /chart-destination
+      - export chart_package=$(find /chart-destination -name '*.tgz')
+  post_build:
+    commands:
+      - echo Pushing the packaged Helm chart to Registry...
+      - echo $chart_package
+      - helm push $chart_package oci://$registry
+
